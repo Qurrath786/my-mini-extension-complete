@@ -30,7 +30,11 @@ const pageIndicator     = document.getElementById('pageHost');
 const dropZone          = document.getElementById('dropZone');
 const verifyInput       = document.getElementById('verifyFileInput');
 const verifyResult      = document.getElementById('verifyResult');
+const tamperCanvas =
+  document.getElementById('tamperCanvas');
 
+const tamperCtx =
+  tamperCanvas.getContext('2d');
 // ─────────────────────────────────────────────────────────────
 // LOAD SETTINGS
 // ─────────────────────────────────────────────────────────────
@@ -286,9 +290,13 @@ async function verifyImage(file) {
     verifyResult.style.display = 'block';
     verifyResult.className = '';
 
-    verifyResult.textContent = 'Analyzing protection layers...';
+    verifyResult.textContent =
+      'Analyzing protection layers...';
 
-    const result = await verifier.verifyTamper(file);
+    tamperCanvas.style.display = 'none';
+
+    const result =
+      await verifier.verifyTamper(file);
 
     if (result.status === 'CLEAN') {
 
@@ -298,23 +306,54 @@ async function verifyImage(file) {
 
       verifyResult.classList.add('tamper');
 
+      // SHOW CORRUPTED IMAGE
+      if (result.corruptedBlob) {
+
+        const img = new Image();
+
+        img.onload = () => {
+
+          tamperCanvas.width =
+            img.width;
+
+          tamperCanvas.height =
+            img.height;
+
+          tamperCtx.drawImage(
+            img,
+            0,
+            0
+          );
+
+          tamperCanvas.style.display =
+            'block';
+        };
+
+        img.src =
+          URL.createObjectURL(
+            result.corruptedBlob
+          );
+      }
+
     } else {
 
       verifyResult.classList.add('nomark');
     }
 
-    verifyResult.textContent = result.detail;
+    verifyResult.textContent =
+      result.detail;
 
   } catch (err) {
 
     verifyResult.style.display = 'block';
-    verifyResult.className = 'tamper';
+
+    verifyResult.className =
+      'tamper';
 
     verifyResult.textContent =
-      'Verification failed.\nUnable to analyze image.';
+      'Verification failed.';
 
     console.error(err);
   }
 }
-
 console.log('[AI Protector] Popup initialized successfully');

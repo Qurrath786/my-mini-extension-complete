@@ -89,8 +89,8 @@
 
         // Replace the file list on the input
         input.files = dt.files;
-
-        totalProtected += imageFiles.length;
+totalProtected += imageFiles.length;
+        
         persistCount();
         updateBadge();
 
@@ -256,7 +256,7 @@ setTimeout(() => {
             sensitivity: reactiveSensitivity,
           }).then(pf => {
             newFd.append(key, pf, pf.name);
-            totalProtected += imageFiles.length;
+           totalProtected += 1;
           }).catch(() => {
             newFd.append(key, value, value instanceof File ? value.name : 'image.png');
           })
@@ -351,32 +351,31 @@ setTimeout(() => {
 
   /** Send badge update to background service worker */
   function updateBadge() {
-
-  try {
-
     chrome.runtime.sendMessage({
-      type: 'UPDATE_BADGE',
+      type:  'UPDATE_BADGE',
       count: totalProtected,
-    }).catch(() => {});
-
-  } catch {}
-}
-  /** Persist running count to storage */
-  function persistCount() {
+    }).catch(() => {/* extension context may be gone */});
+  }
+  // Persist running count to storage
+async function persistCount() {
 
   try {
 
-    chrome.storage.local.set({
+    await chrome.storage.local.set({
       interceptedCount: totalProtected
     });
 
   } catch (err) {
 
-    console.warn(
-      '[AI Protector] Storage unavailable'
+    console.error(
+      '[AI Protector] persistCount failed:',
+      err
     );
   }
 }
+
+  /** Persist running count to storage */
+  
 
   // ── Initial scan ───────────────────────────────────────────────────────
   if (document.readyState === 'loading') {
