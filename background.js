@@ -84,7 +84,7 @@ if (message.type === 'GET_STATUS') {
 
 // ── Storage change listener ──────────────────────────────────────────────
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'sync') return;
+  if (area !== 'local') return;
 
   if (changes.enabled !== undefined) {
     const on = changes.enabled.newValue;

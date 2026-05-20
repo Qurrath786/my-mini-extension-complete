@@ -39,16 +39,35 @@ class AdversarialProtector {
 
         // ---------- Protection Layers ----------
         this._layerFGSM(imageData, seed, intensity);
+this._layerStrongCascade(
+  imageData.data,
+  w,
+  h,
+  sensitivity
+);
 
-        this._layerStrongCascade(imageData, sensitivity);
-
+this._layerGlobalSynchronization(
+  imageData.data,
+  w,
+  h,
+  intensity
+);
+this._layerForensicAmplification(
+  imageData.data,
+  w,
+  h,
+  intensity
+);
         this._layerFragileTraps(imageData, sensitivity);
 
-        // ---------- Fingerprint ----------
-        const fp = this._computeFingerprint(imageData);
-
-        this._embedMarker(imageData, w, h, seed, fp);
-
+        // embed marker LAST
+this._embedMarker(
+  imageData,
+  w,
+  h,
+  seed,
+  0
+);
         this.ctx.putImageData(imageData, 0, 0);
 
         // Higher JPEG quality for cleaner output
@@ -95,35 +114,342 @@ console.log("Protection completed");
   // BALANCED CASCADE LAYER
   // =========================================================
 
-  _layerStrongCascade(imageData, sensitivity) {
+  /**
+ * Layer 2 — Cascading Dependency Embedding
+ * ========================================
+ *
+ * Purpose:
+ * - Create semi-fragile structural instability
+ * - Amplify recompression/crop/resize artifacts
+ * - Produce cascading corruption under manipulation
+ */
+_layerStrongCascade(data, width, height, intensity = 0.45) {
 
-    const { data, width, height } = imageData;
+  const BLOCK = 8;
 
-    // Reduced strength
-    const strength = 3 + sensitivity * 8;
+  const clamp = (v) =>
+    Math.max(0, Math.min(255, v));
 
-    for (let y = 1; y < height; y++) {
+  for (let y = 1; y < height - 1; y++) {
 
-      for (let x = 1; x < width; x++) {
+    for (let x = 1; x < width - 1; x++) {
 
-        const i = (y * width + x) * 4;
+      const idx = (y * width + x) * 4;
 
-        const left = i - 4;
-        const top = i - width * 4;
+      const left =
+       ((y * width + (x - 1)) * 4);
 
-        const drift = ((data[left] ^ data[top]) & 15) - 7;
+      const top =
+        (((y - 1) * width + x) * 4);
 
-        const amp = drift * strength * 0.08;
+      const diagonal =
+        (((y - 1) * width + (x - 1)) * 4);
 
-        data[i] = this._clamp(data[i] + amp);
+      const right =
+        ((y * width + (x + 1)) * 4);
 
-        data[i + 1] = this._clamp(data[i + 1] + amp * 0.7);
+      const bottom =
+        (((y + 1) * width + x) * 4);
 
-        data[i + 2] = this._clamp(data[i + 2] + amp * 0.9);
+      const bx = x % BLOCK;
+      const by = y % BLOCK;
+
+      const phase = Math.sin(
+        (bx + by) * Math.PI / BLOCK
+      );
+
+      for (let c = 0; c < 3; c++) {
+ const current = data[idx + c];
+
+        const L = data[left + c];
+        const T = data[top + c];
+        const D = data[diagonal + c];
+        const R = data[right + c];
+        const B = data[bottom + c];
+
+        const texture = (
+          Math.abs(current - L) +
+          Math.abs(current - T) +
+          Math.abs(current - R) +
+          Math.abs(current - B)
+        ) / 4;
+
+        const textureFactor =
+          Math.min(texture / 40, 1.8);
+
+        const dependency = (
+          L * 0.30 +
+          T * 0.30 +
+          D * 0.20 +
+          current * 0.20
+          );
+
+        const instability =
+          (dependency - current);
+
+        const blockSignal =
+          phase * 6;
+
+        let perturbation = (
+          instability * 0.12 +
+          blockSignal
+        ) * textureFactor * intensity;
+
+        perturbation = Math.max(
+          -18,
+          Math.min(18, perturbation)
+        );
+
+        data[idx + c] = clamp(
+          current + perturbation
+        );
+      }
+    }
+     }
+}
+/**
+ * Layer 3 — Global Dependency Synchronization
+ * ===========================================
+ *
+ * Purpose:
+ * - Create image-wide fragile synchronization
+ * - Make crop/resize break global consistency
+ * - Amplify instability propagation
+ * - Produce stronger forensic degradation
+ */
+_layerGlobalSynchronization(data, width, height, intensity = 0.42) {
+
+  const BLOCK = 8;
+
+  const blocksX = Math.floor(width / BLOCK);
+  const blocksY = Math.floor(height / BLOCK);
+
+  const clamp = (v) => Math.max(0, Math.min(255, v));
+
+  // global phase seed
+  const globalSeed = (
+    width * 0.013 +
+    height * 0.021
+  );
+
+  // iterate block grid
+  for (let by = 0; by < blocksY; by++) {
+
+    for (let bx = 0; bx < blocksX; bx++) {
+
+      // normalized coordinates
+      const nx = bx / blocksX;
+      const ny = by / blocksY;
+
+      // global oscillation phase
+      const phase = Math.sin(
+        (nx * 9.7 + ny * 11.3 + globalSeed)
+      );
+
+      // distant synchronization target
+      const linkX = (
+        bx * 7 + by * 3
+      ) % blocksX;
+
+      const linkY = (
+        by * 5 + bx * 2
+      ) % blocksY;
+
+      // linked block phase
+      const linkedPhase = Math.cos(
+        (linkX / blocksX) * 8.1 +
+        (linkY / blocksY) * 6.9 +
+        globalSeed
+      );
+       // synchronization signal
+      const syncSignal = (
+        phase * 0.6 +
+        linkedPhase * 0.4
+      );
+
+      // embed inside 8×8 block
+      for (let py = 0; py < BLOCK; py++) {
+
+        for (let px = 0; px < BLOCK; px++) {
+
+          const x = bx * BLOCK + px;
+          const y = by * BLOCK + py;
+
+          if (x >= width || y >= height) continue;
+
+          const idx = (y * width + x) * 4;
+
+          // local micro-phase
+          const localPhase = Math.sin(
+            (px + py) * 0.9 +
+            syncSignal * 4
+                      );
+
+          for (let c = 0; c < 3; c++) {
+
+            const current = data[idx + c];
+
+            // texture-sensitive modulation
+            const neighbor = data[idx - 4] || current;
+
+            const texture = Math.abs(current - neighbor);
+
+            const textureFactor =
+              Math.min(texture / 32, 1.5);
+
+            // synchronized perturbation
+            let perturbation = (
+              syncSignal * 4.5 +
+              localPhase * 2.2
+            ) * textureFactor * intensity;
+            // fragile coordinate sensitivity
+            perturbation += (
+              ((x ^ y) & 3) - 1.5
+            ) * 0.35;
+
+            // clamp perturbation
+            perturbation = Math.max(
+              -12,
+              Math.min(12, perturbation)
+            );
+
+            data[idx + c] = clamp(
+              current + perturbation
+            );
+          }
+        }
       }
     }
   }
+}
+/**
+ * Layer 4 — Forensic Amplification Engine
+ * =======================================
+ *
+ * Purpose:
+ * - Amplify instability visually
+ * - Spread corruption around unstable regions
+ * - Create forensic artifact collapse
+ */
+_layerForensicAmplification(data, width, height, intensity = 0.55) {
 
+  const clamp = (v) => Math.max(0, Math.min(255, v));
+
+  // copy original for neighborhood analysis
+  const original = new Uint8ClampedArray(data);
+
+  for (let y = 2; y < height - 2; y++) {
+
+    for (let x = 2; x < width - 2; x++) {
+      const idx = (y * width + x) * 4;
+
+      // neighboring positions
+      const left   = ((y * width + (x - 1)) * 4);
+      const right  = ((y * width + (x + 1)) * 4);
+      const top    = (((y - 1) * width + x) * 4);
+      const bottom = (((y + 1) * width + x) * 4);
+
+      for (let c = 0; c < 3; c++) {
+
+        const current = original[idx + c];
+
+        // edge instability energy
+        const instability = (
+          Math.abs(current - original[left + c]) +
+          Math.abs(current - original[right + c]) +
+          Math.abs(current - original[top + c]) +
+          Math.abs(current - original[bottom + c])
+        ) / 4;
+        // unstable regions only
+        if (instability < 18) continue;
+
+        // corruption wave
+        const wave = Math.sin(
+          x * 0.18 +
+          y * 0.14 +
+          instability * 0.08
+        );
+
+        // glitch spread
+        let corruption = (
+          instability * 0.22 +
+          wave * 12
+        ) * intensity;
+
+        // directional tearing
+        corruption += (
+          ((x + y) % 5) - 2
+        ) * 1.6;
+                // texture scrambling boost
+        if ((x ^ y) & 3) {
+          corruption *= 1.15;
+        }
+
+        // amplify high-instability regions harder
+        if (instability > 32) {
+          corruption *= 1.35;
+        }
+
+        // block-edge tearing effect
+        if ((x % 8 === 0) || (y % 8 === 0)) {
+          corruption += wave * 8;
+        }
+
+        // clamp corruption strength
+        corruption = Math.max(
+          -38,
+          Math.min(38, corruption)
+        );
+
+        // apply corruption
+        data[idx + c] = clamp(
+          current + corruption
+        );
+        // =====================================================
+// BLOCK COLLAPSE PROPAGATION
+// =====================================================
+
+// spread instability to nearby region
+if (instability > 22) {
+
+  for (let oy = -2; oy <= 2; oy++) {
+
+    for (let ox = -2; ox <= 2; ox++) {
+
+      const nx = x + ox;
+      const ny = y + oy;
+
+      if (
+        nx < 0 ||
+        ny < 0 ||
+        nx >= width ||
+        ny >= height
+      ) continue;
+
+      const nIdx =
+        (ny * width + nx) * 4;
+
+      // distance falloff
+      const dist =
+        Math.sqrt(ox * ox + oy * oy);
+
+      const spread =
+        corruption *
+        (1 - dist / 4) *
+        0.35;
+
+      // regional tearing
+      data[nIdx + c] = clamp(
+        data[nIdx + c] + spread
+      );
+    }
+  }
+}
+      }
+    }
+  }
+}
+ 
   // =========================================================
   // LIGHT FRAGILE TRAPS
   // =========================================================
@@ -196,55 +522,96 @@ console.log("Protection completed");
   // =========================================================
   // FINGERPRINT
   // =========================================================
+_computeFingerprint(imageData) {
 
-  _computeFingerprint(imageData) {
+  const {
+    data,
+    width,
+    height
+  } = imageData;
 
-    const { data } = imageData;
+  let hash = 0;
 
-    let hash = 2166136261;
+  const STEP = 16;
 
-    // More stable fingerprint sampling
-    for (let i = 0; i < data.length; i += 8) {
+  for (let y = 1; y < height - 1; y += STEP) {
 
-      hash ^= data[i];
+    for (let x = 1; x < width - 1; x += STEP) {
 
-      hash = Math.imul(hash, 16777619);
+      const idx =
+        (y * width + x) * 4;
+
+      const right =
+        idx + 4;
+
+      const bottom =
+        idx + width * 4;
+
+      // luminance
+      const lum =
+        (
+          data[idx] * 0.299 +
+          data[idx + 1] * 0.587 +
+          data[idx + 2] * 0.114
+        );
+
+      const lumR =
+        (
+          data[right] * 0.299 +
+          data[right + 1] * 0.587 +
+          data[right + 2] * 0.114
+        );
+
+      const lumB =
+        (
+          data[bottom] * 0.299 +
+          data[bottom + 1] * 0.587 +
+          data[bottom + 2] * 0.114
+        );
+
+      // edge energy
+      const edge =
+        Math.abs(lum - lumR) +
+        Math.abs(lum - lumB);
+
+      hash =
+        ((hash << 5) - hash + edge) | 0;
     }
-
-    return hash >>> 0;
   }
+
+  return Math.abs(hash);
+}
 
   // =========================================================
   // EMBED MARKER
   // =========================================================
-
-  _embedMarker(imageData, w, h, seed, fp) {
+_embedMarker(imageData, w, h) {
 
   const d = imageData.data;
 
-  // Repeat marker pattern across image
-  for (let i = 0; i < 400; i += 4) {
+  const STEP = 16;
 
-    d[i] =
-      (d[i] & 0xF0) | 0x0A;
+  for (let y = 0; y < h; y += STEP) {
 
-    d[i + 1] =
-      (d[i + 1] & 0xF0) | 0x0D;
-  }
+    for (let x = 0; x < w; x += STEP) {
 
-  // Store fingerprint redundantly
-  for (let i = 500; i < 540; i += 4) {
+      const idx =
+        (y * w + x) * 4;
 
-    d[i] = fp & 0xFF;
+      const phase =
+        (
+          ((x / STEP) | 0) +
+          ((y / STEP) | 0)
+        ) % 2;
 
-    d[i + 1] =
-      (fp >> 8) & 0xFF;
+      // JPEG-safe grayscale markers
+      const v =
+        phase ? 210 : 40;
 
-    d[i + 2] =
-      (fp >> 16) & 0xFF;
-
-    d[i + 3] =
-      (fp >> 24) & 0xFF;
+      d[idx]     = v;
+      d[idx + 1] = v;
+      d[idx + 2] = v;
+    }
   }
 }
   // =========================================================
@@ -295,7 +662,7 @@ console.log("Protection completed");
 
           this._applyStrongCorruption(imageData);
 
-          this.ctx.putImageData(imageData, 0, 0);
+          
 
           this.canvas.toBlob(blob => {
 
@@ -318,67 +685,106 @@ console.log("Protection completed");
   // =========================================================
   // READ MARKER
   // =========================================================
-
-  _readMarker(imageData) {
+_readMarker(imageData, w, h) {
 
   const d = imageData.data;
 
-  let markerHits = 0;
+  const STEP = 16;
 
-  // Detect repeated marker
-  for (let i = 0; i < 400; i += 4) {
+  let correct = 0;
+  let total = 0;
 
-    if (
-      (d[i] & 0x0F) === 0x0A &&
-      (d[i + 1] & 0x0F) === 0x0D
-    ) {
-      markerHits++;
+  for (let y = 0; y < h; y += STEP) {
+
+    for (let x = 0; x < w; x += STEP) {
+
+      const idx =
+        (y * w + x) * 4;
+
+      const phase =
+  (
+    ((x / STEP) | 0) +
+    ((y / STEP) | 0)
+  ) % 2;
+      const target =
+  phase ? 210 : 40;
+
+const lum =
+  (
+    d[idx] +
+    d[idx + 1] +
+    d[idx + 2]
+  ) / 3;
+
+const diff =
+  Math.abs(lum - target);
+total++;
+if (diff < 55) {
+  correct++;
+}
     }
   }
+  const ratio =
+    correct / total;
 
-  // If too few survive
-  if (markerHits < 20) {
+  // ------------------------------------------------
+  // UNPROTECTED
+  // ------------------------------------------------
+
+  if (ratio < 0.15) {
 
     return {
-      status: 'TAMPERED',
-      detail: 'Protection marker destroyed'
+      status: 'UNPROTECTED',
+      detail:
+        'No protection marker detected'
     };
   }
 
-  // Recover stored FP
-  const storedFP =
-    d[500] |
-    (d[501] << 8) |
-    (d[502] << 16) |
-    (d[503] << 24);
+  // ------------------------------------------------
+  // CLEAN
+  // ------------------------------------------------
 
-  const currentFP =
-    this._computeFingerprint(imageData);
-
-  const diff =
-    Math.abs(storedFP - currentFP);
-
-  if (diff > 30) {
+  if (ratio > 0.75) {
 
     return {
-      status: 'TAMPERED',
-      detail: 'Fingerprint mismatch detected'
+      status: 'CLEAN',
+      detail:
+        '✓ Protection intact'
     };
   }
+
+  // ------------------------------------------------
+  // SUSPICIOUS
+  // ------------------------------------------------
+
+  if (ratio > 0.45) {
+
+    return {
+      status: 'SUSPICIOUS',
+      detail:
+        '⚠ Minor transformation detected'
+    };
+  }
+
+  // ------------------------------------------------
+  // TAMPERED
+  // ------------------------------------------------
 
   return {
-    status: 'CLEAN',
-    detail: '✓ Image clean'
+    status: 'TAMPERED',
+    detail:
+      '⚠ Tampering detected'
   };
 }
-
   // =========================================================
   // STRONG CORRUPTION AFTER TAMPERING
   // =========================================================
 
   _applyStrongCorruption(imageData) {
 
-    const { data, width, height } = imageData;
+    const data = imageData.data;
+const width = imageData.width;
+const height = imageData.height;
 
     // Controlled corruption
     for (let i = 0; i < data.length; i += 4) {
@@ -410,8 +816,92 @@ console.log("Protection completed");
       data[i + 1] = v;
       data[i + 2] = v;
     }
-  }
+  
 
+// =====================================================
+// GLITCH STRIPE BANDS
+// =====================================================
+
+for (let y = 0; y < height; y += 24) {
+
+  if (Math.random() > 0.65) {
+
+    for (let x = 0; x < width; x++) {
+
+      const idx =
+        (y * width + x) * 4;
+
+      data[idx] =
+        Math.min(255, data[idx] + 45);
+
+      data[idx + 1] *= 0.72;
+
+      data[idx + 2] *= 0.72;
+    }
+  }
+}
+
+// =====================================================
+// STRUCTURAL EDGE TEARING
+// =====================================================
+
+for (let y = 0; y < height; y += 16) {
+
+  const shift =
+    ((Math.random() * 12) | 0) - 6;
+
+  for (let x = 0; x < width - Math.abs(shift); x++) {
+
+    const src =
+      (y * width + x) * 4;
+
+    const dst =
+      (y * width + x + shift) * 4;
+
+    if (
+      dst < 0 ||
+      dst >= data.length
+    ) continue;
+
+    data[dst]     = data[src];
+    data[dst + 1] = data[src + 1];
+    data[dst + 2] = data[src + 2];
+  }
+}
+// render all pixel corruption first
+this.ctx.putImageData(imageData, 0, 0);
+
+// =====================================================
+// FORENSIC WATERMARK OVERLAY
+// =====================================================
+
+const text = "TAMPER DETECTED";
+
+this.ctx.font = "bold 48px Arial";
+
+this.ctx.fillStyle =
+  "rgba(255,0,0,0.22)";
+
+this.ctx.textAlign = "center";
+
+// repeated diagonal watermark
+for (let y = 80; y < height; y += 180) {
+
+  this.ctx.save();
+
+  this.ctx.translate(width / 2, y);
+
+  this.ctx.rotate(-0.35);
+
+  this.ctx.fillText(
+    text,
+    0,
+    0
+  );
+
+  this.ctx.restore();
+}
+  }
   // =========================================================
   // HELPERS
   // =========================================================
@@ -454,5 +944,41 @@ console.log("Protection completed");
     };
   }
 }
+// =====================================================
+// TEMP TEST FUNCTION
+// =====================================================
 
+window.testTamper = async function(file) {
+
+  const protector =
+    new AdversarialProtector();
+
+  console.log("Running tamper verification...");
+
+  const result =
+    await protector.verifyTamper(file);
+
+  console.log(result);
+
+  // show corrupted image if tampered
+  if (
+    result.status === "TAMPERED" &&
+    result.corruptedBlob
+  ) {
+
+    const url =
+      URL.createObjectURL(
+        result.corruptedBlob
+      );
+
+    // open corrupted result
+    window.open(url);
+
+  } else {
+
+    console.log(
+      "Image appears clean"
+    );
+  }
+};
 window.AdversarialProtector = AdversarialProtector;

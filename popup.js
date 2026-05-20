@@ -198,7 +198,7 @@ resetBtn.addEventListener('click', () => {
 // ─────────────────────────────────────────────────────────────
 chrome.storage.onChanged.addListener((changes, area) => {
 
-  if (area !== 'sync') return;
+  if (area !== 'local') return;
 
   if (changes.interceptedCount !== undefined) {
     setCount(changes.interceptedCount.newValue || 0);

@@ -36,7 +36,7 @@
 
   // ── React to settings changes from popup ──────────────────────────────
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'sync') return;
+    if (area !== 'local') return;
     if (changes.enabled    !== undefined) protectionEnabled   = changes.enabled.newValue;
     if (changes.intensity  !== undefined) perturbIntensity    = changes.intensity.newValue;
     if (changes.sensitivity !== undefined) reactiveSensitivity = changes.sensitivity.newValue;
@@ -81,6 +81,12 @@
               intensity:   perturbIntensity,
               sensitivity: reactiveSensitivity,
             });
+            window.testProtectedFile = pf;
+
+console.log(
+  "Protected file ready:",
+  pf
+);
             dt.items.add(pf);
           } else {
             dt.items.add(file);
